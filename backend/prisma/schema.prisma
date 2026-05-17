@@ -1,0 +1,330 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────
+// ENUMS
+// ─────────────────────────────────────────────
+
+enum Role {
+  EMPLOYEE
+  MANAGER
+  ADMIN
+}
+
+enum GoalStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REJECTED
+  LOCKED
+}
+
+enum UomType {
+  NUMERIC
+  PERCENTAGE
+  TIMELINE
+  ZERO_BASED
+}
+
+enum UomDirection {
+  MIN // Higher is Better
+  MAX // Lower is Better
+  TIMELINE
+  ZERO
+}
+
+enum CheckinStatus {
+  NOT_STARTED
+  ON_TRACK
+  COMPLETED
+}
+
+enum Quarter {
+  Q1
+  Q2
+  Q3
+  Q4
+}
+
+enum EscalationStatus {
+  PENDING
+  RESOLVED
+  ESCALATED
+}
+
+enum AuditAction {
+  GOAL_CREATED
+  GOAL_UPDATED
+  GOAL_SUBMITTED
+  GOAL_APPROVED
+  GOAL_REJECTED
+  GOAL_LOCKED
+  GOAL_UNLOCKED
+  CHECKIN_SUBMITTED
+  CHECKIN_REVIEWED
+  USER_CREATED
+  CYCLE_UPDATED
+  GOAL_SHARED
+}
+
+// ─────────────────────────────────────────────
+// DEPARTMENT
+// ─────────────────────────────────────────────
+
+model Department {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique @db.VarChar(100)
+  code      String   @unique @db.VarChar(20)
+  createdAt DateTime @default(now())
+  users     User[]
+
+  @@map("departments")
+}
+
+// ─────────────────────────────────────────────
+// USER
+// ─────────────────────────────────────────────
+
+model User {
+  id           Int        @id @default(autoincrement())
+  name         String     @db.VarChar(100)
+  email        String     @unique @db.VarChar(150)
+  password     String     @db.VarChar(255)
+  role         Role       @default(EMPLOYEE)
+  employeeId   String?    @unique @db.VarChar(50)
+  department   Department? @relation(fields: [departmentId], references: [id])
+  departmentId Int?
+  manager      User?      @relation("ManagerEmployee", fields: [managerId], references: [id])
+  managerId    Int?
+  subordinates User[]     @relation("ManagerEmployee")
+  isActive     Boolean    @default(true)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  // Relations
+  goals              Goal[]           @relation("EmployeeGoals")
+  checkins           QuarterlyCheckin[]
+  auditLogs          AuditLog[]
+  escalationsFrom    Escalation[]     @relation("EscalationFrom")
+  escalationsTo      Escalation[]     @relation("EscalationTo")
+  managedGoals       Goal[]           @relation("ManagerApprovedGoals")
+  goalAssignments    GoalAssignment[]
+  notifications      Notification[]
+
+  @@index([email])
+  @@index([managerId])
+  @@index([departmentId])
+  @@map("users")
+}
+
+// ─────────────────────────────────────────────
+// CYCLE (Goal Setting Period / Quarter Windows)
+// ─────────────────────────────────────────────
+
+model Cycle {
+  id          Int      @id @default(autoincrement())
+  name        String   @db.VarChar(100)
+  year        Int
+  phase       String   @db.VarChar(50) // "GOAL_SETTING", "Q1", "Q2", "Q3", "Q4"
+  startDate   DateTime
+  endDate     DateTime
+  isActive    Boolean  @default(false)
+  adminOverride Boolean @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  goals     Goal[]
+  checkins  QuarterlyCheckin[]
+
+  @@index([isActive])
+  @@map("cycles")
+}
+
+// ─────────────────────────────────────────────
+// GOAL
+// ─────────────────────────────────────────────
+
+model Goal {
+  id           Int        @id @default(autoincrement())
+  employee     User       @relation("EmployeeGoals", fields: [employeeId], references: [id])
+  employeeId   Int
+  cycle        Cycle      @relation(fields: [cycleId], references: [id])
+  cycleId      Int
+  approvedBy   User?      @relation("ManagerApprovedGoals", fields: [approvedById], references: [id])
+  approvedById Int?
+
+  // Goal Details
+  title        String     @db.VarChar(200)
+  description  String?    @db.Text
+  thrustArea   String     @db.VarChar(100)
+  uomType      UomType
+  uomDirection UomDirection @default(MIN)
+  target       Decimal    @db.Decimal(15, 4)
+  weightage    Int        // INTEGER to avoid float precision
+  status       GoalStatus @default(DRAFT)
+  isShared     Boolean    @default(false)
+  isLocked     Boolean    @default(false)
+
+  // Timeline specific fields
+  timelineDeadline DateTime?
+
+  // Computed
+  currentAchievement Decimal? @db.Decimal(15, 4)
+  progressScore      Decimal? @db.Decimal(10, 4) // 0-100
+
+  approvedAt   DateTime?
+  submittedAt  DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  // Relations
+  checkins      QuarterlyCheckin[]
+  auditLogs     AuditLog[]
+  sharedGoal    SharedGoal?
+  escalations   Escalation[]
+
+  @@index([employeeId])
+  @@index([cycleId])
+  @@index([status])
+  @@map("goals")
+}
+
+// ─────────────────────────────────────────────
+// SHARED GOAL
+// ─────────────────────────────────────────────
+
+model SharedGoal {
+  id        Int      @id @default(autoincrement())
+  goal      Goal     @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  goalId    Int      @unique
+  ownerId   Int
+  cycleId   Int
+  createdAt DateTime @default(now())
+
+  assignments GoalAssignment[]
+
+  @@index([goalId])
+  @@map("shared_goals")
+}
+
+// ─────────────────────────────────────────────
+// GOAL ASSIGNMENT (Shared Goal → Employees)
+// ─────────────────────────────────────────────
+
+model GoalAssignment {
+  id            Int        @id @default(autoincrement())
+  sharedGoal    SharedGoal @relation(fields: [sharedGoalId], references: [id], onDelete: Cascade)
+  sharedGoalId  Int
+  employee      User       @relation(fields: [employeeId], references: [id])
+  employeeId    Int
+  weightage     Int        // Employee can only modify this (INTEGER)
+  actualAchievement Decimal? @db.Decimal(15, 4) // Synced from primary owner
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  @@unique([sharedGoalId, employeeId])
+  @@index([employeeId])
+  @@map("goal_assignments")
+}
+
+// ─────────────────────────────────────────────
+// QUARTERLY CHECK-IN
+// ─────────────────────────────────────────────
+
+model QuarterlyCheckin {
+  id                Int          @id @default(autoincrement())
+  goal              Goal         @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  goalId            Int
+  user              User         @relation(fields: [userId], references: [id])
+  userId            Int
+  cycle             Cycle        @relation(fields: [cycleId], references: [id])
+  cycleId           Int
+  quarter           Quarter
+  actualAchievement Decimal      @db.Decimal(15, 4)
+  progressScore     Decimal?     @db.Decimal(10, 4) // Auto-computed
+  status            CheckinStatus @default(NOT_STARTED)
+  employeeComment   String?      @db.Text
+  managerComment    String?      @db.Text
+  managerReviewedAt DateTime?
+  submittedAt       DateTime?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+
+  @@unique([goalId, quarter, cycleId])
+  @@index([goalId])
+  @@index([userId])
+  @@map("quarterly_checkins")
+}
+
+// ─────────────────────────────────────────────
+// AUDIT LOG (Immutable)
+// ─────────────────────────────────────────────
+
+model AuditLog {
+  id        Int         @id @default(autoincrement())
+  user      User        @relation(fields: [userId], references: [id])
+  userId    Int
+  goal      Goal?       @relation(fields: [goalId], references: [id])
+  goalId    Int?
+  action    AuditAction
+  oldValue  Json?
+  newValue  Json?
+  ipAddress String?     @db.VarChar(45)
+  userAgent String?     @db.VarChar(255)
+  timestamp DateTime    @default(now())
+
+  @@index([userId])
+  @@index([goalId])
+  @@index([timestamp])
+  @@map("audit_logs")
+}
+
+// ─────────────────────────────────────────────
+// ESCALATION
+// ─────────────────────────────────────────────
+
+model Escalation {
+  id         Int              @id @default(autoincrement())
+  goal       Goal             @relation(fields: [goalId], references: [id])
+  goalId     Int
+  fromUser   User             @relation("EscalationFrom", fields: [fromUserId], references: [id])
+  fromUserId Int
+  toUser     User             @relation("EscalationTo", fields: [toUserId], references: [id])
+  toUserId   Int
+  reason     String           @db.Text
+  status     EscalationStatus @default(PENDING)
+  resolvedAt DateTime?
+  createdAt  DateTime         @default(now())
+
+  @@index([goalId])
+  @@index([status])
+  @@map("escalations")
+}
+
+// ─────────────────────────────────────────────
+// NOTIFICATION
+// ─────────────────────────────────────────────
+
+model Notification {
+  id        Int      @id @default(autoincrement())
+  user      User     @relation(fields: [userId], references: [id])
+  userId    Int
+  title     String   @db.VarChar(200)
+  message   String   @db.Text
+  type      String   @db.VarChar(50) // "info", "success", "warning", "error"
+  isRead    Boolean  @default(false)
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  @@index([userId, isRead])
+  @@map("notifications")
+}
