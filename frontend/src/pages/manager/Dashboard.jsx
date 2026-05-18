@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import Layout from '../../components/common/Layout';
 import { StatCard, SkeletonCard, StatusBadge, EmptyState, ProgressBar } from '../../components/common/UI';
 import { goalsAPI, checkinsAPI, adminAPI } from '../../api/axios';
@@ -40,7 +41,7 @@ export default function ManagerDashboard() {
       <div className="mb-6">
         <div className="flex justify-between items-center mb-4">
           <h2 className="section-title">🔔 Pending Approvals</h2>
-          <a href="/approvals" className="btn-primary btn-sm">View All</a>
+          <Link to="/approvals" className="btn-primary btn-sm">View All</Link>
         </div>
         {loading ? <SkeletonCard /> : pending === 0 ? (
           <EmptyState icon="🎉" title="All caught up!" description="No goals waiting for your approval." />
@@ -56,7 +57,7 @@ export default function ManagerDashboard() {
                   <p className="text-sm text-white truncate">{g.title}</p>
                   <p className="text-xs text-slate-500 mt-0.5">{g.thrustArea} · {g.weightage}% weightage</p>
                 </div>
-                <a href="/approvals" className="btn-primary btn-sm flex-shrink-0">Review →</a>
+                <Link to="/approvals" className="btn-primary btn-sm flex-shrink-0">Review →</Link>
               </div>
             ))}
           </div>
