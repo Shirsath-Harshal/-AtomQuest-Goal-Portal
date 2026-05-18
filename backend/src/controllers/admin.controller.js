@@ -1,13 +1,41 @@
-const { PrismaClient } = require('@prisma/client');
 const bcrypt = require('bcryptjs');
 const { logAudit } = require('../services/audit.service');
+const prisma = require('../lib/prisma');
 
-const prisma = new PrismaClient();
+const CACHE_TTL_MS = 5 * 60 * 1000;
+const cache = {
+  cycles: { value: null, expiresAt: 0 },
+  departments: { value: null, expiresAt: 0 },
+};
+
+const getCached = (key) => {
+  const entry = cache[key];
+  if (!entry || Date.now() >= entry.expiresAt) return null;
+  return entry.value;
+};
+
+const setCached = (key, value) => {
+  cache[key] = { value, expiresAt: Date.now() + CACHE_TTL_MS };
+};
+
+const clearCached = (key) => {
+  cache[key] = { value: null, expiresAt: 0 };
+};
+
+const clearCachedPrefix = (prefix) => {
+  Object.keys(cache).forEach((key) => {
+    if (key.startsWith(prefix)) clearCached(key);
+  });
+};
 
 // ──── USERS ──────────────────────────────────────────────────────────────────
 const getUsers = async (req, res, next) => {
   try {
     const { role, departmentId, search } = req.query;
+    const cacheKey = `users:${JSON.stringify({ role, departmentId, search })}`;
+    const cached = getCached(cacheKey);
+    if (cached) return res.json({ success: true, data: cached });
+
     const where = {};
     if (role) where.role = role;
     if (departmentId) where.departmentId = parseInt(departmentId);
@@ -23,6 +51,7 @@ const getUsers = async (req, res, next) => {
       orderBy: { name: 'asc' },
     });
 
+    setCached(cacheKey, users);
     res.json({ success: true, data: users });
   } catch (err) {
     next(err);
@@ -51,6 +80,7 @@ const createUser = async (req, res, next) => {
     });
 
     await logAudit({ userId: req.user.id, action: 'USER_CREATED', newValue: { id: user.id, email: user.email }, req });
+    clearCachedPrefix('users:');
 
     const { password: _, ...userOut } = user;
     res.status(201).json({ success: true, message: 'User created.', data: userOut });
@@ -76,6 +106,7 @@ const updateUser = async (req, res, next) => {
     });
 
     const { password: _, ...userOut } = updated;
+    clearCachedPrefix('users:');
     res.json({ success: true, message: 'User updated.', data: userOut });
   } catch (err) {
     next(err);
@@ -85,7 +116,11 @@ const updateUser = async (req, res, next) => {
 // ──── CYCLES ──────────────────────────────────────────────────────────────────
 const getCycles = async (req, res, next) => {
   try {
+    const cached = getCached('cycles');
+    if (cached) return res.json({ success: true, data: cached });
+
     const cycles = await prisma.cycle.findMany({ orderBy: [{ year: 'desc' }, { startDate: 'asc' }] });
+    setCached('cycles', cycles);
     res.json({ success: true, data: cycles });
   } catch (err) {
     next(err);
@@ -98,6 +133,7 @@ const createCycle = async (req, res, next) => {
     const cycle = await prisma.cycle.create({
       data: { name, year: parseInt(year), phase, startDate: new Date(startDate), endDate: new Date(endDate) },
     });
+    clearCached('cycles');
     await logAudit({ userId: req.user.id, action: 'CYCLE_UPDATED', newValue: cycle, req });
     res.status(201).json({ success: true, data: cycle });
   } catch (err) {
@@ -125,6 +161,7 @@ const updateCycle = async (req, res, next) => {
         ...(endDate && { endDate: new Date(endDate) }),
       },
     });
+    clearCached('cycles');
     await logAudit({ userId: req.user.id, action: 'CYCLE_UPDATED', newValue: updated, req });
     res.json({ success: true, data: updated });
   } catch (err) {
@@ -207,7 +244,11 @@ const getOrgStats = async (req, res, next) => {
 
 const getDepartments = async (req, res, next) => {
   try {
+    const cached = getCached('departments');
+    if (cached) return res.json({ success: true, data: cached });
+
     const departments = await prisma.department.findMany({ orderBy: { name: 'asc' } });
+    setCached('departments', departments);
     res.json({ success: true, data: departments });
   } catch (err) {
     next(err);

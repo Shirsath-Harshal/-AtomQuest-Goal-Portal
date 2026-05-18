@@ -1,7 +1,5 @@
-const { PrismaClient } = require('@prisma/client');
 const { calculateProgressScore, calculateWeightedScore } = require('../services/progress.service');
-
-const prisma = new PrismaClient();
+const prisma = require('../lib/prisma');
 
 // ──── ACHIEVEMENT REPORT ─────────────────────────────────────────────────────
 const getAchievementReport = async (req, res, next) => {

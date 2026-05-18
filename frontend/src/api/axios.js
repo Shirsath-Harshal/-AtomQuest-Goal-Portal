@@ -3,7 +3,7 @@ import axios from 'axios';
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || '/api',
   headers: { 'Content-Type': 'application/json' },
-  timeout: 15000,
+  timeout: 60000,
 });
 
 // ── Request interceptor: attach token ─────────────────────────────────────────
@@ -74,6 +74,7 @@ export const adminAPI = {
   createCycle: (data) => api.post('/admin/cycles', data),
   updateCycle: (id, data) => api.put(`/admin/cycles/${id}`, data),
   getEscalationLogs: (params) => api.get('/admin/escalations', { params }),
+  resolveEscalation: (id) => api.put(`/escalations/${id}/resolve`),
   getAuditLogs: (params) => api.get('/admin/audit-logs', { params }),
   getOrgStats: () => api.get('/admin/stats'),
   getDepartments: () => api.get('/admin/departments'),

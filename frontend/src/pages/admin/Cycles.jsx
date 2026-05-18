@@ -18,7 +18,10 @@ export default function Cycles() {
     try {
       const res = await adminAPI.getCycles();
       setCycles(res.data.data || []);
-    } catch {}
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to load cycles');
+      setCycles([]);
+    }
     setLoading(false);
   };
 
@@ -44,7 +47,7 @@ export default function Cycles() {
       await adminAPI.updateCycle(cycle.id, { isActive: !cycle.isActive });
       toast.success(`Cycle ${cycle.isActive ? 'deactivated' : 'activated'}!`);
       load();
-    } catch { toast.error('Failed to update'); }
+    } catch (err) { toast.error(err.response?.data?.message || 'Failed to update cycle'); }
   };
 
   const toggleOverride = async (cycle) => {
@@ -52,7 +55,7 @@ export default function Cycles() {
       await adminAPI.updateCycle(cycle.id, { adminOverride: !cycle.adminOverride });
       toast.success(`Admin override ${cycle.adminOverride ? 'removed' : 'enabled'}!`);
       load();
-    } catch { toast.error('Failed'); }
+    } catch (err) { toast.error(err.response?.data?.message || 'Failed to update override'); }
   };
 
   const phaseLabels = { GOAL_SETTING: '🎯 Goal Setting', Q1: '📅 Q1 Check-in', Q2: '📅 Q2 Check-in', Q3: '📅 Q3 Check-in', Q4: '📅 Q4 Annual' };

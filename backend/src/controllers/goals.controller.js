@@ -1,9 +1,7 @@
-const { PrismaClient } = require('@prisma/client');
 const { validateWeightage, calculateProgressScore } = require('../services/progress.service');
 const { logAudit } = require('../services/audit.service');
 const { getActiveCycle } = require('../services/cycle.service');
-
-const prisma = new PrismaClient();
+const prisma = require('../lib/prisma');
 
 // ──── EMPLOYEE: Get my goals ────────────────────────────────────────────────
 const getMyGoals = async (req, res, next) => {
@@ -171,21 +169,33 @@ const getTeamGoals = async (req, res, next) => {
   try {
     const { status, cycleId, employeeId } = req.query;
 
-    // Get all direct reports
-    const subordinates = await prisma.user.findMany({
-      where: { managerId: req.user.id },
-      select: { id: true },
-    });
-    const subIds = subordinates.map((s) => s.id);
-
-    const where = { employeeId: { in: subIds } };
+    const where = {};
+    if (req.user.role !== 'ADMIN') {
+      const subordinates = await prisma.user.findMany({
+        where: { managerId: req.user.id },
+        select: { id: true },
+      });
+      where.employeeId = { in: subordinates.map((s) => s.id) };
+    }
     if (status) where.status = status;
     if (cycleId) where.cycleId = parseInt(cycleId);
     if (employeeId) where.employeeId = parseInt(employeeId);
 
     const goals = await prisma.goal.findMany({
       where,
-      include: { employee: { select: { id: true, name: true, email: true, employeeId: true } }, cycle: true, checkins: true },
+      include: {
+        employee: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            employeeId: true,
+            manager: { select: { id: true, name: true } },
+          },
+        },
+        cycle: true,
+        checkins: true,
+      },
       orderBy: { submittedAt: 'desc' },
     });
 
@@ -208,8 +218,8 @@ const approveGoal = async (req, res, next) => {
     if (!goal) return res.status(404).json({ success: false, message: 'Goal not found.' });
     if (goal.status !== 'SUBMITTED') return res.status(400).json({ success: false, message: 'Goal must be in SUBMITTED state.' });
 
-    // Verify manager has access
-    if (goal.employee.managerId !== req.user.id) {
+    // Verify manager has access; admins may approve organization-wide.
+    if (req.user.role !== 'ADMIN' && goal.employee.managerId !== req.user.id) {
       return res.status(403).json({ success: false, message: 'Not authorized to approve this goal.' });
     }
 
@@ -241,7 +251,7 @@ const rejectGoal = async (req, res, next) => {
     if (!goal) return res.status(404).json({ success: false, message: 'Goal not found.' });
     if (goal.status !== 'SUBMITTED') return res.status(400).json({ success: false, message: 'Only SUBMITTED goals can be rejected.' });
 
-    if (goal.employee.managerId !== req.user.id) {
+    if (req.user.role !== 'ADMIN' && goal.employee.managerId !== req.user.id) {
       return res.status(403).json({ success: false, message: 'Not authorized.' });
     }
 

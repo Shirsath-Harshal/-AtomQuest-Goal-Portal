@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import Layout from '../../components/common/Layout';
 import { StatCard, SkeletonCard, EmptyState, ProgressBar } from '../../components/common/UI';
 import { adminAPI, goalsAPI } from '../../api/axios';
@@ -55,11 +56,11 @@ export default function AdminDashboard() {
           { href: '/admin/cycles', icon: '🔄', title: 'Cycle Management', desc: 'Configure goal-setting and check-in windows', color: 'purple' },
           { href: '/admin/escalations', icon: '🚨', title: 'Escalations', desc: 'Monitor and resolve escalated goals', color: 'amber' },
         ].map(({ href, icon, title, desc, color }) => (
-          <a key={href} href={href} className="card-hover p-5 block group">
+          <Link key={href} to={href} className="card-hover p-5 block group">
             <div className="text-3xl mb-3">{icon}</div>
             <h3 className="font-semibold text-white mb-1 group-hover:text-brand-400 transition-colors">{title}</h3>
             <p className="text-xs text-slate-400">{desc}</p>
-          </a>
+          </Link>
         ))}
       </div>
 
@@ -67,7 +68,7 @@ export default function AdminDashboard() {
       <div>
         <div className="flex justify-between items-center mb-4">
           <h2 className="section-title">⏳ Unapproved Goals</h2>
-          <a href="/admin/audit" className="text-xs text-brand-400 hover:text-brand-300">View Audit Log →</a>
+          <Link to="/admin/audit" className="text-xs text-brand-400 hover:text-brand-300">View Audit Log →</Link>
         </div>
         {loading ? <SkeletonCard /> : unapproved.length === 0 ? (
           <EmptyState icon="🎉" title="All goals reviewed" description="No submitted goals waiting for approval." />

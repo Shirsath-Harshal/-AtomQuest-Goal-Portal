@@ -15,19 +15,30 @@ export default function Users() {
   const [managers, setManagers] = useState([]);
   const [submitting, setSubmitting] = useState(false);
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
 
   const load = async () => {
     setLoading(true);
     try {
-      const [uRes, dRes] = await Promise.all([adminAPI.getUsers({ search: search || undefined }), adminAPI.getDepartments()]);
+      const [uRes, dRes] = await Promise.all([adminAPI.getUsers({ search: debouncedSearch || undefined }), adminAPI.getDepartments()]);
       setUsers(uRes.data.data || []);
       setDepartments(dRes.data.data || []);
       setManagers((uRes.data.data || []).filter(u => u.role === 'MANAGER'));
-    } catch {}
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to load users');
+      setUsers([]);
+      setDepartments([]);
+      setManagers([]);
+    }
     setLoading(false);
   };
 
-  useEffect(() => { load(); }, [search]);
+  useEffect(() => {
+    const timeout = setTimeout(() => setDebouncedSearch(search.trim()), 350);
+    return () => clearTimeout(timeout);
+  }, [search]);
+
+  useEffect(() => { load(); }, [debouncedSearch]);
 
   const handleCreate = async (e) => {
     e.preventDefault();
@@ -50,8 +61,8 @@ export default function Users() {
       await adminAPI.updateUser(user.id, { isActive: !user.isActive });
       toast.success(`User ${user.isActive ? 'deactivated' : 'activated'}`);
       load();
-    } catch {
-      toast.error('Failed to update user');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to update user');
     }
   };
 

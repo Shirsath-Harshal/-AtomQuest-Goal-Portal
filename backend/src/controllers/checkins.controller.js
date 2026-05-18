@@ -1,9 +1,7 @@
-const { PrismaClient } = require('@prisma/client');
 const { calculateProgressScore } = require('../services/progress.service');
 const { logAudit } = require('../services/audit.service');
 const { isWindowOpen, quarterToPhase } = require('../services/cycle.service');
-
-const prisma = new PrismaClient();
+const prisma = require('../lib/prisma');
 
 // ──── EMPLOYEE: Get my check-ins ────────────────────────────────────────────
 const getMyCheckins = async (req, res, next) => {

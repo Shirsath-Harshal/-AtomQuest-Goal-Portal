@@ -8,25 +8,42 @@ export default function Escalations() {
   const [escalations, setEscalations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('PENDING');
+  const [resolvingId, setResolvingId] = useState(null);
 
   const load = async () => {
     setLoading(true);
     try {
       const res = await adminAPI.getEscalationLogs({ status: filter || undefined });
       setEscalations(res.data.data || []);
-    } catch {}
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to load escalations');
+      setEscalations([]);
+    }
     setLoading(false);
   };
 
   useEffect(() => { load(); }, [filter]);
 
+  const resolveEscalation = async (id) => {
+    setResolvingId(id);
+    try {
+      await adminAPI.resolveEscalation(id);
+      toast.success('Escalation resolved');
+      load();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to resolve escalation');
+    } finally {
+      setResolvingId(null);
+    }
+  };
+
   return (
     <Layout title="Escalation Monitor" subtitle="Track and resolve goal escalations">
       <div className="flex gap-2 mb-6">
-        {['PENDING', 'RESOLVED', ''].map((s, i) => (
+        {['PENDING', 'ESCALATED', 'RESOLVED', ''].map((s, i) => (
           <button key={i} onClick={() => setFilter(s)}
             className={`px-4 py-2 rounded-xl text-sm font-medium transition-all ${filter === s ? 'bg-brand-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-white'}`}>
-            {['Pending', 'Resolved', 'All'][i]}
+            {['Pending', 'Escalated', 'Resolved', 'All'][i]}
           </button>
         ))}
       </div>
@@ -52,6 +69,15 @@ export default function Escalations() {
                   </p>
                   <p className="text-xs text-slate-400 bg-slate-700/30 rounded-lg p-2">{e.reason}</p>
                 </div>
+                {e.status !== 'RESOLVED' && (
+                  <button
+                    className="btn-success btn-sm flex-shrink-0"
+                    onClick={() => resolveEscalation(e.id)}
+                    disabled={resolvingId === e.id}
+                  >
+                    {resolvingId === e.id ? <Spinner size="sm" /> : null} Resolve
+                  </button>
+                )}
               </div>
             </div>
           ))}
